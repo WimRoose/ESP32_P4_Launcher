@@ -1,0 +1,47 @@
+# Olimex ESP32-P4-PC (ESP32-P4NRW32, HDMI through an LT8912B, Ethernet, no Wi-Fi) — board-specific sdkconfig fragment
+# Built alone (like elecrow_p4_aio). Facts and sources: docs/PORT_OLIMEX_P4_PC.md
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_HEX=y
+CONFIG_SPIRAM_SPEED_200M=y
+# W25Q128JV, 16 MB. Olimex's own demo flashes it DIO at 40 MHz; 80 MHz untested on this board
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_40M=y
+# Every published revision (B, C, D) carries a rev v1.3 ESP32-P4 (Olimex's demo README, Zephyr's board DTS)
+CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y
+CONFIG_ESP32P4_REV_MIN_1=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_360=y
+
+# No Wi-Fi companion on this board (BSP_CAP_NO_WIFI: lx_net_hosted_start returns at once). esp_hosted is still
+# linked, since lx_net and lx_loader require it: the Guition 7"'s SDIO settings, never started. Keeping the SDIO
+# transport also gives the board the shared network profile (boards/sdio_network.defaults: the lwIP TCP window
+# helps downloads over the Ethernet as much as over Wi-Fi; the Wi-Fi buffers are never allocated).
+CONFIG_ESP_HOSTED_HOST_TRANSPORT_BUS_SDIO=y
+CONFIG_EH_HOST_PORT_DMA_PREFER_SPIRAM=y
+CONFIG_ESP_HOSTED_SDIO_SLOT_1=y
+CONFIG_ESP_HOSTED_HOST_SDIO_TX_Q_SIZE=12
+CONFIG_ESP_HOSTED_HOST_SDIO_RX_Q_SIZE=12
+
+# Bluetooth: Bluedroid (dual mode) on the P4 with a USB Bluetooth dongle as the controller (BSP_CAP_C6_NO_BT:
+# there is no C6 to use). Same stack settings as the Guition 7"; the stack only runs while it is used.
+CONFIG_BT_ENABLED=y
+CONFIG_BT_CONTROLLER_DISABLED=y
+CONFIG_BT_BLUEDROID_ENABLED=y
+CONFIG_ESP_HOSTED_HOST_FEAT_BT=y
+CONFIG_ESP_HOSTED_HOST_FEAT_PEER_DATA=y
+CONFIG_BT_CLASSIC_ENABLED=y
+CONFIG_BT_A2DP_ENABLE=y
+CONFIG_BT_HID_ENABLED=y
+CONFIG_BT_HID_HOST_ENABLED=y
+CONFIG_BT_BLE_ENABLED=y
+CONFIG_BT_GATTS_ENABLE=y
+CONFIG_BT_GATTC_ENABLE=y
+CONFIG_BT_BLE_SMP_ENABLE=y
+CONFIG_BT_BLE_42_FEATURES_SUPPORTED=y
+CONFIG_BT_BLE_50_FEATURES_SUPPORTED=n
+CONFIG_BT_BLUEDROID_ESP_COEX_VSC=n
+CONFIG_BT_ALLOCATION_FROM_SPIRAM_FIRST=y
+CONFIG_BT_BLE_DYNAMIC_ENV_MEMORY=y
+CONFIG_BT_GATT_MAX_SR_PROFILES=12
+CONFIG_BT_GATT_MAX_SR_ATTRIBUTES=300
+# CONFIG_BT_BLE_SMP_REMOVE_BOND_ON_PAIR_FAIL_AS_CENTRAL is not set

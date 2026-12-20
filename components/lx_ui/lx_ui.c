@@ -1896,6 +1896,18 @@ int lx_ui_wifi(volatile bool *abort)
 {
     input_reset();
     memset(&W, 0, sizeof(W));
+    if (!lx_net_has_wifi()) {           /* Ethernet only: nothing to pick (1 = connected by the cable) */
+        bool cable = lx_net_state() == LX_NET_CONNECTED;
+        message_box("Network", cable ? "This board has no Wi-Fi. It is connected by its Ethernet cable." :
+                                       "This board has no Wi-Fi. Plug in an Ethernet cable.", "OK", false);
+        for (;;) {
+            act_t b = wait_action(abort);
+            if (b.act == A_ABORT) return -1;
+            if (b.act == A_OK || b.act == A_BACK || b.act == A_TAP || b.act == A_RUN) break;
+        }
+        lx_input_flush();
+        return lx_net_state() == LX_NET_CONNECTED ? 1 : 0;
+    }
     int r = 0;
     bool scan = true;
     for (;;) {

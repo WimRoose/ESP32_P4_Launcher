@@ -13,8 +13,8 @@ below must be on the board itself:
 |---|---|---|
 | SoC | ESP32-P4 | the launcher and every app are built for it |
 | Memory | 32 MB PSRAM, 16 MB flash | apps load into PSRAM (GBA, Quake, Duke3D need most of it); two launcher slots for updates |
-| Display | built-in MIPI-DSI panel, 320×480 or larger, with touch | the browser, the menus and touch apps need it |
-| Wi-Fi | an ESP32-C6 (or another esp_hosted co-processor) wired to the P4 | the Store, Settings → Update, network time, Wi-Fi and BLE apps |
+| Display | built-in MIPI-DSI panel, 320×480 or larger, with touch; or a fixed video output such as HDMI (one image drives it, the monitor is the user's), with a USB mouse for input | the browser, the menus and touch apps need it |
+| Network | an ESP32-C6 (or another esp_hosted co-processor) wired to the P4; or, on a board without a display panel of its own, wired Ethernet (`BSP_CAP_NO_WIFI`) | the Store, Settings → Update, network time; Wi-Fi, ESP-NOW and BLE apps need the C6 |
 | Storage | a microSD slot | apps, ROMs and saves live on the card |
 | Audio | a speaker output (codec or I2S amplifier) | emulators and games |
 | Input | a USB host port | gamepads and keyboards |
@@ -24,15 +24,17 @@ Not supported:
 - **Development kits where the user picks the panel.** A kit with a DSI connector can take many displays, each
   with its own controller, timing and touch chip, and one image can't know which is connected. Such a port can
   live in your fork, but it is not built into releases.
-- **Boards without Wi-Fi.** Without it there is no Store, no updates and no network apps, and the board would
-  need its own instructions for everything. Supporting it would mean a second way to install and update.
+- **Boards with no network at all.** Without one there is no Store, no updates and no network apps, and the
+  board would need its own instructions for everything. A board without Wi-Fi but with wired Ethernet qualifies:
+  the Store and updates work over the cable (the Olimex ESP32-P4-PC, [PORT_OLIMEX_P4_PC.md](PORT_OLIMEX_P4_PC.md)); Wi-Fi,
+  ESP-NOW and Bluetooth through the C6 are missing there.
 
 ## Two levels
 
 | Level | Meaning | Boards today |
 |---|---|---|
 | **Supported** | Built into every release and tested on the board before each one | Guition ESP32-P4 4.3" (`guition_p4_43`, and `guition_p4_43_v3` for v3.x chips), Guition JC1060P470C 7" (`guition_p4_7`, and `guition_p4_7_v3` for v3.x chips), M5Stack Tab5 (`m5stack_tab5`) |
-| **Community** | Built into every release; tested by the person who owns the board, who confirms each release or says it broke | Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5 (`waveshare_p4_35`), Elecrow All-in-one Starter Kit for ESP32-P4 (`elecrow_p4_aio`, not tested yet), Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (`waveshare_p4_7b`, from Mallow's port, not tested by us) |
+| **Community** | Built into every release; tested by the person who owns the board, who confirms each release or says it broke | Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5 (`waveshare_p4_35`), Elecrow All-in-one Starter Kit for ESP32-P4 (`elecrow_p4_aio`, not tested yet), Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (`waveshare_p4_7b`, from Mallow's port, not tested by us), Olimex ESP32-P4-PC (`olimex_p4_pc`, HDMI + Ethernet, no Wi-Fi; HDMI, SD and Ethernet tested) |
 
 A community board that nobody tests for three releases in a row is marked "not tested" in the release notes,
 and is removed if it breaks and no one with the board can fix it.

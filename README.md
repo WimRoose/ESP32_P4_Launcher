@@ -21,7 +21,7 @@ put in an empty SD card, and the setup takes you through Wi-Fi and the apps you 
 
 | Launcher version | App ABI | Toolchain | Boards |
 |---|---|---|---|
-| 0.33.0 | 2.0-preview | ESP-IDF v5.5.6 | Guition ESP32-P4 4.3" (480×800; chip v1.x, or v3.x with its own image), Guition JC1060P470C 7" (1024×600; chip v1.x, or v3.x with the 2026 panel and its own image), M5Stack Tab5 (720×1280), Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5 (320×480, contributed), Elecrow All-in-one Starter Kit for ESP32-P4 (1024×600, not tested yet: [docs/PORT_ELECROW_AIO.md](docs/PORT_ELECROW_AIO.md)). Which boards qualify: [docs/BOARD_SUPPORT.md](docs/BOARD_SUPPORT.md) |
+| 0.33.0 | 2.0-preview | ESP-IDF v5.5.6 | Guition ESP32-P4 4.3" (480×800; chip v1.x, or v3.x with its own image), Guition JC1060P470C 7" (1024×600; chip v1.x, or v3.x with the 2026 panel and its own image), M5Stack Tab5 (720×1280), Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5 (320×480, contributed), Elecrow All-in-one Starter Kit for ESP32-P4 (1024×600, not tested yet: [docs/PORT_ELECROW_AIO.md](docs/PORT_ELECROW_AIO.md)), Olimex ESP32-P4-PC (HDMI 1280×720, Ethernet, no Wi-Fi; HDMI, SD and Ethernet tested: [docs/PORT_OLIMEX_P4_PC.md](docs/PORT_OLIMEX_P4_PC.md)). Which boards qualify: [docs/BOARD_SUPPORT.md](docs/BOARD_SUPPORT.md) |
 
 > **Status: active development.** The ABI is a preview and may still change. Everything below describes
 > what exists in the code today; the plan for what comes next is in [docs/WORKPLAN.md](docs/WORKPLAN.md).
@@ -214,7 +214,9 @@ from the same SD card. Which boards can be added, and how: [docs/BOARD_SUPPORT.m
 
 Community boards, tested by their owners: the Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5 (`waveshare_p4_35`), the
 Elecrow All-in-one Starter Kit for ESP32-P4 (`elecrow_p4_aio`, not tested yet: [docs/PORT_ELECROW_AIO.md](docs/PORT_ELECROW_AIO.md)),
-and the Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (`waveshare_p4_7b`, not tested by us: [docs/PORT_WAVESHARE_7B.md](docs/PORT_WAVESHARE_7B.md)).
+the Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (`waveshare_p4_7b`, not tested by us: [docs/PORT_WAVESHARE_7B.md](docs/PORT_WAVESHARE_7B.md)),
+and the Olimex ESP32-P4-PC (`olimex_p4_pc`, HDMI, SD and Ethernet tested: [docs/PORT_OLIMEX_P4_PC.md](docs/PORT_OLIMEX_P4_PC.md)): an HDMI monitor
+instead of a panel and a USB mouse instead of touch, and no Wi-Fi: the Store, updates and the clock come over its Ethernet port.
 
 Retired: the Waveshare ESP32-P4 Module dev kit with a Raspberry Pi Touch Display (V1) or a compatible one
 (`waveshare_p4_rpi_dsi`). A dev kit takes many DSI panels and one image can't know which is connected, so 0.30.0
@@ -242,6 +244,7 @@ have) and a USB cable for the board's USB-Serial-JTAG port.
    | Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5 | `launcher_waveshare_p4_35_full.bin` |
    | Elecrow All-in-one Starter Kit for ESP32-P4 (not tested yet) | `launcher_elecrow_p4_aio_full.bin` |
    | Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (not tested by us) | `launcher_waveshare_p4_7b_full.bin` |
+   | Olimex ESP32-P4-PC (HDMI, Ethernet; partly tested) | `launcher_olimex_p4_pc_full.bin` |
 
    A full image holds the bootloader, partition table and launcher, so it goes to address 0. The files
    without `_full` are only the launcher, for Settings → Update.
@@ -365,7 +368,7 @@ hand too, under Installed, and can remove any of them.
 Settings → Update downloads the newest GitHub release for this board, or copy a launcher image to
 `/sd/update/launcher.bin` and restart: one you built (`launcher.bin` for the 4.3", `launcher_<board id>.bin` for
 the others), or your board's from a release (`lx_g43.bin` 4.3", `lx_g43v3.bin` 4.3" v3, `lx_g7.bin` 7",
-`lx_g7v3.bin` 7" v3, `lx_tab5.bin` Tab5, `lx_w35.bin` Waveshare 3.5", `lx_w7b.bin` Waveshare 7B, `lx_eaio.bin` Elecrow; releases up to 0.47.1 named them like the built ones).
+`lx_g7v3.bin` 7" v3, `lx_tab5.bin` Tab5, `lx_w35.bin` Waveshare 3.5", `lx_w7b.bin` Waveshare 7B, `lx_eaio.bin` Elecrow, `lx_olx.bin` Olimex ESP32-P4-PC; releases up to 0.47.1 named them like the built ones).
 The home screen offers the update, and a board refuses another board's image. A new version has to run for 10 seconds to be kept. If it crashes first, the board returns
 to the previous version and says so.
 

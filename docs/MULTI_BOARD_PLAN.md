@@ -151,7 +151,7 @@ pre-0.38 table (3 MB slots) go through the existing bridge (`make_release --brid
    implements it). `bsp_board.h` = the table; `bsp_dispatch.c` = the real bsp_* functions, forwarding or giving
    the old weak defaults (bsp_optional.c and the weak copies in lx_devlink / lx_input / lx_svc_irq / lx_svc_pwr
    are gone). Boards did not change their sources: their CMakeLists forces `bsp_board_rename.h` in with a
-   prefix (g43_, g7_, tab5_, w7b_, w35_, eaio_, wrpi_) and adds `components/bsp/board/bsp_board_table.c`,
+   prefix (g43_, g7_, tab5_, w7b_, w35_, eaio_, wrpi_, olx_) and adds `components/bsp/board/bsp_board_table.c`,
    which fills the table from weak references and registers it from a constructor. The board is picked at
    the first bsp_* call: the image's project_name ("launcher_<id>", "launcher" = guition_p4_43), else the only
    one. Cost: 2.5 KB of flash, no internal RAM. All 8 boards build; 7" v1, 7" v3, Tab5 boot on it

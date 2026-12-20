@@ -60,6 +60,8 @@ FIRST = "guition_p4_43"
 RETIRED = {"waveshare_p4_rpi_dsi": "0.30.0"}
 # Boards whose C6 keeps its maker's firmware: no C6 image offered by Settings > Update (ours is untested on them)
 C6_MAKER_FW = {"waveshare_p4_35", "waveshare_p4_7b"}
+# Boards with no Wi-Fi chip at all (BSP_CAP_NO_WIFI): never a C6 image for them
+NO_C6 = {"olimex_p4_pc"}
 # Over 4095 bytes, these boards' "c6" entries go, in this order: such a board's Wi-Fi chip firmware waits for
 # a later release (or /sd/update/c6.bin); its launcher update is unaffected
 C6_TRIM_ORDER = ["guition_p4_43_v3", "guition_p4_43", "waveshare_p4_35", "elecrow_p4_aio", "waveshare_p4_7b",
@@ -75,7 +77,7 @@ OLD_LAUNCHER_BOARDS = {"guition_p4_43", "guition_p4_43_v3", "guition_p4_7", "gui
 # A new board needs one here; the same short names as the BSP prefixes (bsp_board_rename.h)
 SHORT = {"guition_p4_43": "g43", "guition_p4_43_v3": "g43v3", "guition_p4_7": "g7", "guition_p4_7_v3": "g7v3",
          "m5stack_tab5": "tab5", "waveshare_p4_7b": "w7b", "waveshare_p4_35": "w35", "elecrow_p4_aio": "eaio",
-         "waveshare_p4_rpi_dsi": "wrpi"}
+         "waveshare_p4_rpi_dsi": "wrpi", "olimex_p4_pc": "olx"}
 OLD_SLOT = 0x300000
 FIRST_BIG = "0.38.0"             # the first launcher that moves itself and reads "boards_big"
 
@@ -194,7 +196,9 @@ def main():
         cfg = open(os.path.join(ROOT, "boards", board, "sdkconfig.board")).read()
         spi = ("CONFIG_ESP_HOSTED_SPI_HOST_INTERFACE=y" in cfg               # esp_hosted 2.x name
                or "CONFIG_ESP_HOSTED_HOST_TRANSPORT_BUS_SPI=y" in cfg)       # 3.x
-        if spi:
+        if board in NO_C6:
+            pass                                    # no Wi-Fi chip on the board
+        elif spi:
             print(f"note: {board}: C6 over SPI, no C6 firmware in the release for it")
         elif board in C6_MAKER_FW:
             print(f"note: {board}: its C6 keeps the maker's firmware, none in the release for it")

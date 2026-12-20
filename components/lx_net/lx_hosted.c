@@ -65,6 +65,10 @@ void lx_net_hosted_start(void)
     static bool started;
     if (started) return;
     started = true;
+    if (bsp_info()->caps & BSP_CAP_NO_WIFI) {
+        ESP_LOGI(TAG, "no Wi-Fi companion on this board: esp_hosted not started");
+        return;
+    }
     board_config();
     /* as esp_hosted's own start did: its own task, so app_main goes on with the display meanwhile */
     if (xTaskCreate(hosted_task, "eh_init", 4096, NULL, 23, NULL) != pdPASS)

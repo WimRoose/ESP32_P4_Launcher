@@ -557,6 +557,15 @@ static void build_net(void)
         text(110, &lv_font_montserrat_24, C_GREEN, buf);
         text(160, &lv_font_montserrat_20, C_DIM, "Nothing to set up here: the Store and the clock use the cable.");
         ui_focus_set(button_right("Next " LV_SYMBOL_RIGHT, 160, on_next));
+        s_net_shown = lx_net_state();   /* the tick shows the step again when the cable goes */
+        return;
+    }
+    if (!lx_net_has_wifi()) {           /* Ethernet only: wait for a cable, or skip */
+        text(110, &lv_font_montserrat_24, C_TEXT, "Plug in an Ethernet cable.");
+        text(160, &lv_font_montserrat_20, C_DIM, "This board has no Wi-Fi. The cable brings the Store, updates and the "
+                                                 "time. No network? Skip it.");
+        ui_focus_set(button_right("Skip: no network", 230, on_next));
+        s_net_shown = lx_net_state();   /* the tick shows the step again when the cable comes */
         return;
     }
     if (lx_net_state() == LX_NET_CONNECTED && !s_net_list) {
@@ -657,7 +666,7 @@ static void build_clock(void)
     if (s_clock_saved) {
         lv_label_set_text(s_clock_note, rtc ? LV_SYMBOL_OK " Saved. The board keeps it when switched off." :
                           LV_SYMBOL_OK " Set. This board has no clock chip: it is lost when switched off, "
-                          "and Wi-Fi sets it again at the next start.");
+                          "and the network sets it again at the next start.");
         ui_focus_set(next);
     } else if (online()) {
         s_sync_base = lx_net_time_syncs();
@@ -668,7 +677,7 @@ static void build_clock(void)
     } else {
         lv_label_set_text(s_clock_note, rtc ? "No network: set the date and time by hand." :
                           "No network: set the date and time by hand. This board has no clock chip, so it is "
-                          "lost when switched off until Wi-Fi sets it.");
+                          "lost when switched off until the network sets it.");
         ui_focus_set(hand);
     }
     (void)back;
@@ -1016,12 +1025,13 @@ static void build_done(void)
              "%s"
              LV_SYMBOL_RIGHT "  Apps, emulators and games: the Store, the first tile on the home screen.\n"
              LV_SYMBOL_RIGHT "  Your ROMs go in roms/<system> on the %s, for example roms/nes: the folders are there.\n"
-             LV_SYMBOL_RIGHT "  Copy files from a PC: Settings, Wi-Fi, File manager.\n"
+             LV_SYMBOL_RIGHT "  Copy files from a PC: Settings, %s, File manager.\n"
              LV_SYMBOL_RIGHT "  In an emulator, X or the left edge of the screen opens its menu.\n"
              LV_SYMBOL_RIGHT "  Settings, Run setup goes through this again.",
-             !online() ? LV_SYMBOL_WARNING "  No network yet: connect in Settings, Wi-Fi, then open the Store.\n" :
+             !online() ? (lx_net_has_wifi() ? LV_SYMBOL_WARNING "  No network yet: connect in Settings, Wi-Fi, then open the Store.\n" :
+                                              LV_SYMBOL_WARNING "  No network yet: plug in an Ethernet cable, then open the Store.\n") :
              s_inst_ok ? s_done_line : "",
-             where);
+             where, lx_net_has_wifi() ? "Wi-Fi" : "Network");
     lv_obj_t *l = text(80, &lv_font_montserrat_20, C_TEXT, buf);
     lv_obj_set_style_text_line_space(l, 12, 0);
     button_left(LV_SYMBOL_LEFT " Back", 140, on_back);
@@ -1099,8 +1109,8 @@ void setup_tick(void)
                 if (lx_net_state() == LX_NET_FAILED) s_joining = false;
                 net_status();
             }
-        } else if (lx_net_state() != s_net_shown && !online()) {
-            show(ST_NET);                                       /* lost the network: the list */
+        } else if (lx_net_state() != s_net_shown && (!online() || !lx_net_has_wifi())) {
+            show(ST_NET);                       /* lost the network: the list (no Wi-Fi: the cable came or went) */
         }
     } else if (s_step == ST_CLOCK) {
         clock_wait();

@@ -31,15 +31,15 @@ launcher/                 ESP-IDF project (factory app; main.c + home.c = LVGL h
 boards/<family>/          One image per chip family (docs/MULTI_BOARD_PLAN.md): members.txt = the boards linked in, sdkconfig.board =
                           the family's (a member's own is only for its single build), board/ = umbrella component. p4v1_sdio = guition_p4_7,
                           m5stack_tab5, guition_p4_43, waveshare_p4_7b; p4v3_sdio = guition_p4_7_v3, guition_p4_43_v3, waveshare_p4_35
-                          (400 MHz there, own build 360; Bluetooth on a USB dongle only, BSP_CAP_C6_NO_BT). elecrow_p4_aio (SPI C6)
-                          builds alone. `idf.py -B build_p4v1_sdio -DLX_BOARD=p4v1_sdio build`: launcher/CMakeLists.txt makes
+                          (400 MHz there, own build 360; Bluetooth on a USB dongle only, BSP_CAP_C6_NO_BT). elecrow_p4_aio (SPI C6) and olimex_p4_pc
+                          (no C6) build alone. `idf.py -B build_p4v1_sdio -DLX_BOARD=p4v1_sdio build`: launcher/CMakeLists.txt makes
                           build/.../lx_members/board_<id> (IDF names components after folders) including each member's CMakeLists.
                           The image runs the board its project_name names ("launcher_<id>", "launcher" = guition_p4_43):
                           tools/board_image.py IMAGE BOARD OUT writes it (checksum + SHA-256 redone), make_release.py does it per member.
                           bsp_dispatch.c picks at the first bsp_* call and logs "bsp: board <id> (image ..., N boards linked)".
 boards/<id>/board/        BSP implementation (component "board"; paths ${LX_BOARD_SRC_DIR}/..., so a family build can include its
                           CMakeLists); boards/<id>/sdkconfig.board. Each board's bsp_* get a prefix (bsp_board_rename.h forced in,
-                          BSP_BOARD_PREFIX: g43_ g7_ tab5_ w7b_ w35_ eaio_ wrpi_) and components/bsp/board/bsp_board_table.c registers
+                          BSP_BOARD_PREFIX: g43_ g7_ tab5_ w7b_ w35_ eaio_ wrpi_ olx_) and components/bsp/board/bsp_board_table.c registers
                           them; a name two boards both define goes into bsp_board_rename.h. What used to be per-board Kconfig is
                           asked at run time: bsp_c6_sdio (C6 pins/clock/queues, lx_net_hosted_start right after bsp_init),
                           bsp_wifi_max_tx_qdbm, bsp_brownout_level, the camera config through the board table.
@@ -67,7 +67,13 @@ boards/<id>/board/        BSP implementation (component "board"; paths ${LX_BOAR
                           docs/PORT_ELECROW_AIO.md), waveshare_p4_7b (Waveshare ESP32-P4-WIFI6-Touch-LCD-7B, Mallow's (youkorr)
                           port, untested by us: EK79007 1024x600 mounted upside down = display_rot 180 (lx_comp, lx_gfx and
                           papp_dev shot handle 180), GT911 points used as they come, SD/audio/C6 wired as the Waveshare 3.5",
-                          v1.x chip; docs/PORT_WAVESHARE_7B.md)
+                          v1.x chip; docs/PORT_WAVESHARE_7B.md), olimex_p4_pc (Olimex ESP32-P4-PC, HDMI + SD + a game tested: HDMI 1280x720
+                          through an LT8912B on 2 DSI lanes (Espressif's esp_lcd_lt8912b sequence over I2C 0x48-0x4A in
+                          board_display.c; RGB888 scan-out, RGB565 shadow buffers converted by the PPA as the Waveshare RPi
+                          port: the DSI bridge's 565->888 gave a blue screen; scan-out DMA on top AXI read priority; I2C bus
+                          with glitch_ignore_cnt 0: 7 corrupted the bridge's registers = no HDMI signal), no touch
+                          (USB mouse), ES8311 to the headphone jack (no amp), IP101 Ethernet (PHY addr 1), USB hub reset GPIO 21,
+                          SD card power GPIO 45 active low, v1.3 chip; no Wi-Fi: BSP_CAP_NO_WIFI; docs/PORT_OLIMEX_P4_PC.md)
 components/bsp/           BSP contract (bsp.h) — the core only talks to hardware through it; bsp_fns.h = the X-list of the
                           board functions with their defaults (a new bsp.h function goes there and into bsp_board_rename.h),
                           bsp_dispatch.c forwards them to the board picked at start-up
@@ -182,7 +188,10 @@ components/lx_net/        Wi-Fi station, NTP, time zone via the ESP32-C6 (esp_ho
                           saved network = /sd/config/wifi.txt (ssid=/password= lines; NVS "net" = pre-0.24, moved to the card at boot)
                           join = all-channel scan, strongest AP of the SSID (mesh/repeaters share one); no address 20 s after joining = rejoin;
                           Settings -> Wi-Fi "ESP-NOW only" (NVS "espnow_only", from the next boot; docs/ESP_NOW_ONLY.md) = no scan, join or
-                          reconnect, NET scan/join/SoftAP refused, ESPN start(channel) gets that channel (else an error)
+                          reconnect, NET scan/join/SoftAP refused, ESPN start(channel) gets that channel (else an error);
+                          BSP_CAP_NO_WIFI (a board without a C6: Olimex ESP32-P4-PC) = esp_hosted never started, lx_net_has_wifi()
+                          false: no radio, scans/joins/SoftAP refused, apps' NET hold succeeds (sockets over the Ethernet); home
+                          Settings "Network" (no scan/ESP-NOW), setup waits for a cable, no C6 update (make_release NO_C6)
 components/eth_ip101/     IP101 RMII Ethernet on the P4's EMAC (bsp_ethernet_init/_info, weak defaults in components/bsp): Elecrow AIO
                           and the Guition 7" (RJ45; pins as Espressif's P4 Function EV board: MDC 31, MDIO 52, reset 51, clock 50);
                           DHCP, route preferred over Wi-Fi; DNS servers per interface (CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF: unplugged = the Wi-Fi's again, `net` shows "dns in use"); esp_eth_start on its own task (no cable = 4 s auto-negotiation)
@@ -328,7 +337,7 @@ tests/board/smoke.py      Board regression: relocation test, test apps, crash re
   /dev/ttyACM0 = CH343 UART console and flashing, /dev/ttyACM1 = USB-Serial-JTAG (DevLink). Open the console without
   changing DTR/RTS (that resets the board); USB host works on the lower USB-A port only (no hub TT in IDF).
   `managed_components/` is shared: after building another board or family, add `reconfigure`.
-  Releases ship the family images: build `p4v1_sdio`, `p4v3_sdio` and `elecrow_p4_aio` (each in launcher/build_<id>);
+  Releases ship the family images: build `p4v1_sdio`, `p4v3_sdio`, `elecrow_p4_aio` and `olimex_p4_pc` (each in launcher/build_<id>);
   a family copy for one board = `python tools/board_image.py launcher/build_p4v1_sdio/launcher_p4v1_sdio.bin guition_p4_7 out.bin`,
   flashed at 0x20000 (ota_0; check `info` slot: a board on ota_1 boots that one).
   esp_hosted's options live in each board's sdkconfig.board: 2.x and 3.x names differ (3.x: ESP_HOSTED_HOST_*, docs in

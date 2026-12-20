@@ -64,6 +64,7 @@ static bool s_started, s_paused, s_want, s_save, s_sntp;
 /* Immutable for this boot: switching modes requires a restart so queued scans
  * and STA reconnects can never overlap a new ESP-NOW session. */
 static bool s_espnow_only, s_espnow_next;
+static bool s_no_wifi;                  /* BSP_CAP_NO_WIFI: no companion, the network is the board's Ethernet */
 static int s_retries, s_tz, s_drops, s_last_reason;
 static volatile int64_t s_joined_us;   /* when the link came up without an address yet, 0 = not waiting */
 static volatile int s_sta_chan;        /* channel of the network joined (0: none), for lx_net_channel */
@@ -338,6 +339,7 @@ static void join(void);
 static bool radio_start(void)
 {
     if (s_started) return true;
+    if (s_no_wifi) return false;        /* nothing to start: s_state stays LX_NET_OFF */
     /* A failed start (no answer from the C6) is retried by the next scan or join: the interface and
      * the driver are made only once, esp_netif_create_default_wifi_sta asserts on a second STA. */
     static bool s_wifi_inited;
@@ -379,7 +381,7 @@ static bool radio_start(void)
 
 static void join(void)
 {
-    if (s_espnow_only) return;
+    if (s_espnow_only || s_no_wifi) return;
     wifi_config_t c = { 0 };
     memcpy(c.sta.ssid, s_ssid, strnlen(s_ssid, sizeof(c.sta.ssid)));   /* may fill the field */
     memcpy(c.sta.password, s_pass, strnlen(s_pass, sizeof(c.sta.password)));
@@ -393,7 +395,7 @@ static void join(void)
 
 static void do_scan(void)
 {
-    if (s_espnow_only) { s_ap_count = 0; return; }
+    if (s_espnow_only || s_no_wifi) { s_ap_count = 0; return; }
     s_ap_count = -1;
     if (!radio_start()) {
         s_ap_count = 0;
@@ -469,7 +471,7 @@ static void retry_fire(void *arg) { post(CMD_JOIN); }
 
 static void net_task(void *arg)
 {
-    if (!s_espnow_only && s_ssid[0]) {
+    if (!s_espnow_only && !s_no_wifi && s_ssid[0]) {      /* a wifi.txt from another board's card: not here */
         s_want = true;
         s_state = LX_NET_CONNECTING;
         if (radio_start()) join();
@@ -492,7 +494,7 @@ static void net_task(void *arg)
             do_scan();
             break;
         case CMD_CONNECT:
-            if (s_espnow_only) break;
+            if (s_espnow_only || s_no_wifi) break;
             s_temp = false;                 /* a saved network replaces what an app joined for its run */
             s_want = true;
             s_retries = 0;
@@ -501,7 +503,7 @@ static void net_task(void *arg)
             if (radio_start()) join();
             break;
         case CMD_RETRY:                     /* a timer: the task stays free for other requests */
-            if (s_espnow_only) break;
+            if (s_espnow_only || s_no_wifi) break;
             esp_timer_stop(s_retry_timer);
             esp_timer_start_once(s_retry_timer, (s_retries > MAX_RETRIES ? 15000 : 1500) * 1000ULL);
             break;
@@ -510,7 +512,8 @@ static void net_task(void *arg)
             break;
         case CMD_APP_HOLD:
             s_app = true;
-            s_call_err = radio_start() ? ESP_OK : ESP_FAIL;     /* BLE needs the C6 link too */
+            /* BLE needs the C6 link too; without a companion the app's sockets use the Ethernet */
+            s_call_err = s_no_wifi || radio_start() ? ESP_OK : ESP_FAIL;
             if (s_call_err == ESP_OK && s_paused) {
                 s_paused = false;
                 wifi_start();
@@ -525,7 +528,7 @@ static void net_task(void *arg)
             xSemaphoreGive(s_call_done);
             break;
         case CMD_APP_JOIN:
-            if (s_espnow_only) { s_call_err = ESP_ERR_NOT_SUPPORTED; xSemaphoreGive(s_call_done); break; }
+            if (s_espnow_only || s_no_wifi) { s_call_err = ESP_ERR_NOT_SUPPORTED; xSemaphoreGive(s_call_done); break; }
             if (!s_temp) {
                 s_temp = true;
                 s_saved_want = s_want;
@@ -543,11 +546,11 @@ static void net_task(void *arg)
             xSemaphoreGive(s_call_done);
             break;
         case CMD_RADIO:                     /* BLE: the C6 link without holding Wi-Fi */
-            s_call_err = radio_start() ? ESP_OK : ESP_FAIL;
+            s_call_err = s_no_wifi ? ESP_ERR_NOT_SUPPORTED : radio_start() ? ESP_OK : ESP_FAIL;
             xSemaphoreGive(s_call_done);
             break;
         case CMD_AP_START:
-            s_call_err = s_espnow_only ? ESP_ERR_NOT_SUPPORTED : ap_start();
+            s_call_err = s_espnow_only || s_no_wifi ? ESP_ERR_NOT_SUPPORTED : ap_start();
             xSemaphoreGive(s_call_done);
             break;
         case CMD_AP_STOP:
@@ -575,7 +578,7 @@ static void net_task(void *arg)
             xSemaphoreGive(s_call_done);
             break;
         case CMD_RESTORE:                   /* a new network failed or was given up: the saved one again */
-            if (s_espnow_only) break;
+            if (s_espnow_only || s_no_wifi) break;
             s_save = false;
             if (!file_load()) s_ssid[0] = s_pass[0] = 0;
             s_want = s_ssid[0] != 0;
@@ -662,8 +665,11 @@ esp_err_t lx_net_init(void)
     }
     err = esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, on_ethernet_got_ip, NULL);
     if (err != ESP_OK) ESP_LOGW(TAG, "could not register Ethernet IP handler: %s", esp_err_to_name(err));
+    s_no_wifi = (bsp_info()->caps & BSP_CAP_NO_WIFI) != 0;
     err = bsp_ethernet_init();
-    if (err != ESP_OK && err != ESP_ERR_NOT_SUPPORTED)
+    if (err != ESP_OK && err != ESP_ERR_NOT_SUPPORTED && s_no_wifi)
+        ESP_LOGE(TAG, "Ethernet did not start, and this board has no Wi-Fi: no network: %s", esp_err_to_name(err));
+    else if (err != ESP_OK && err != ESP_ERR_NOT_SUPPORTED)
         ESP_LOGW(TAG, "wired Ethernet unavailable; hosted Wi-Fi remains available: %s", esp_err_to_name(err));
 
     creds_load();
@@ -682,6 +688,8 @@ esp_err_t lx_net_init(void)
         return ESP_ERR_NO_MEM;
     return ESP_OK;
 }
+
+bool lx_net_has_wifi(void) { return !s_no_wifi; }
 
 lx_net_state_t lx_net_state(void)
 {
@@ -715,7 +723,7 @@ esp_err_t lx_net_set_espnow_only(bool enabled)
 
 void lx_net_scan(void)
 {
-    if (s_espnow_only) { s_ap_count = 0; return; }
+    if (s_espnow_only || s_no_wifi) { s_ap_count = 0; return; }
     s_ap_count = -1;
     post(CMD_SCAN);
 }
@@ -731,7 +739,7 @@ int lx_net_scan_results(lx_net_ap_t *out, int max)
 
 void lx_net_connect(const char *ssid, const char *password)
 {
-    if (s_espnow_only) return;
+    if (s_espnow_only || s_no_wifi) return;
     snprintf(s_ssid, sizeof(s_ssid), "%s", ssid);
     snprintf(s_pass, sizeof(s_pass), "%s", password ? password : "");
     s_save = true;
@@ -790,7 +798,7 @@ bool lx_net_joining(void) { return s_want; }
 
 esp_err_t lx_net_app_join(const char *ssid, const char *password, volatile bool *abort)
 {
-    if (s_espnow_only) return ESP_ERR_NOT_SUPPORTED;
+    if (s_espnow_only || s_no_wifi) return ESP_ERR_NOT_SUPPORTED;
     copy_field(s_app_ssid, sizeof(s_app_ssid), ssid);
     copy_field(s_app_pass, sizeof(s_app_pass), password ? password : "");
     return call(CMD_APP_JOIN, abort);
@@ -804,7 +812,7 @@ bool lx_net_app_event(lx_net_app_event_t *out)
 esp_err_t lx_net_ap_start(const char *ssid, const char *password, uint8_t channel, uint8_t max_clients,
                           volatile bool *abort)
 {
-    if (s_espnow_only) return ESP_ERR_NOT_SUPPORTED;
+    if (s_espnow_only || s_no_wifi) return ESP_ERR_NOT_SUPPORTED;
     copy_field(s_ap_req.ssid, sizeof(s_ap_req.ssid), ssid);
     copy_field(s_ap_req.pass, sizeof(s_ap_req.pass), password ? password : "");
     s_ap_req.channel = channel;
@@ -955,11 +963,48 @@ static void diag_tcp(const char *label, uint32_t addr, int port, const char *req
     close(s);
 }
 
+/* Past the gateway: the internet, a TCP connect to it and DNS (full test) */
+static void diag_internet(uint32_t gw)
+{
+    uint32_t one = ESP_IP4TOADDR(1, 1, 1, 1);
+    diag_ping("1.1.1.1", one);
+    diag_tcp("gateway", gw, 80, "GET / HTTP/1.0\r\n\r\n");
+    diag_tcp("1.1.1.1", one, 443, NULL);
+    struct addrinfo hints = { .ai_family = AF_INET, .ai_socktype = SOCK_STREAM }, *res = NULL;
+    int64_t t0 = esp_timer_get_time();
+    int e = getaddrinfo("github.com", NULL, &hints, &res);
+    int ms = (int)((esp_timer_get_time() - t0) / 1000);
+    if (e == 0 && res) {
+        struct sockaddr_in *a = (struct sockaddr_in *)res->ai_addr;
+        diag("dns github.com: %s, %d ms\n", inet_ntoa(a->sin_addr), ms);
+        diag_tcp("github.com", a->sin_addr.s_addr, 443, NULL);
+        freeaddrinfo(res);
+    } else {
+        diag("dns github.com: failed (%d), %d ms\n", e, ms);
+    }
+}
+
+/* The board's Ethernet, when it has an address (and the radio is off, or there is none) */
+static bool diag_ethernet(int mode)
+{
+    bsp_ethernet_info_t e;
+    if (!bsp_ethernet_info(&e)) return false;
+    esp_ip4_addr_t mask = { .addr = e.netmask }, gw = { .addr = e.gateway }, dns = { .addr = e.dns };
+    diag("ethernet, ip %s, mask " IPSTR ", gateway " IPSTR ", dns " IPSTR "\n", e.ip, IP2STR(&mask), IP2STR(&gw),
+         IP2STR(&dns));
+    diag_ping("gateway", e.gateway);
+    if (mode == 1) diag_internet(e.gateway);
+    return true;
+}
+
 static void diag_task(void *arg)
 {
     s_diag[0] = 0;
     if (!s_started || s_paused) {       /* Wi-Fi calls on a stopped radio crash */
-        diag("state %d: radio off (no saved network and no scan yet, or an app is running)\ndone\n", (int)s_state);
+        if (!diag_ethernet((int)arg))
+            diag("state %d: %s\n", (int)s_state, s_no_wifi ? "no Ethernet link, and this board has no Wi-Fi" :
+                 "radio off (no saved network and no scan yet, or an app is running)");
+        diag("done\n");
         s_diag_busy = false;
         vTaskDelete(NULL);
     }
@@ -997,7 +1042,6 @@ static void diag_task(void *arg)
 #endif
     diag("tx power %.2f dBm, bandwidth %d, protocol 0x%x, power save %d, ap phy b%d g%d n%d ax%d\n", power / 4.0,
          (int)bw, proto, (int)ps, ap.phy_11b, ap.phy_11g, ap.phy_11n, ap.phy_11ax);
-    uint32_t one = ESP_IP4TOADDR(1, 1, 1, 1);
     diag_ping("gateway", ip.gw.addr);
     if ((int)arg != 1) {
         if ((int)arg == 3 && !s_espnow_only) {
@@ -1013,21 +1057,7 @@ static void diag_task(void *arg)
         s_diag_busy = false;
         vTaskDelete(NULL);
     }
-    diag_ping("1.1.1.1", one);
-    diag_tcp("gateway", ip.gw.addr, 80, "GET / HTTP/1.0\r\n\r\n");
-    diag_tcp("1.1.1.1", one, 443, NULL);
-    struct addrinfo hints = { .ai_family = AF_INET, .ai_socktype = SOCK_STREAM }, *res = NULL;
-    int64_t t0 = esp_timer_get_time();
-    int e = getaddrinfo("github.com", NULL, &hints, &res);
-    int ms = (int)((esp_timer_get_time() - t0) / 1000);
-    if (e == 0 && res) {
-        struct sockaddr_in *a = (struct sockaddr_in *)res->ai_addr;
-        diag("dns github.com: %s, %d ms\n", inet_ntoa(a->sin_addr), ms);
-        diag_tcp("github.com", a->sin_addr.s_addr, 443, NULL);
-        freeaddrinfo(res);
-    } else {
-        diag("dns github.com: failed (%d), %d ms\n", e, ms);
-    }
+    diag_internet(ip.gw.addr);
     diag("done\n");
     s_diag_busy = false;
     vTaskDelete(NULL);

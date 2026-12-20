@@ -34,6 +34,10 @@ typedef struct {
 void lx_net_hosted_start(void);
 esp_err_t lx_net_init(void);                /* task, time zone; joins a saved network */
 
+/* False on a board without a Wi-Fi companion (BSP_CAP_NO_WIFI): the network is the board's Ethernet only,
+ * scans find nothing, joins and SoftAP answer ESP_ERR_NOT_SUPPORTED; apps' sockets go over the cable */
+bool lx_net_has_wifi(void);
+
 lx_net_state_t lx_net_state(void);
 const char *lx_net_ssid(void);              /* connected or saved network, "" if none */
 const char *lx_net_ip(void);

@@ -6,6 +6,7 @@
  */
 #include "lx_c6.h"
 #include "lx_espnow.h"
+#include "bsp.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,6 +55,7 @@ const char *lx_c6_update_error(void)   { return s_error; }
 
 bool lx_c6_update_supported(void)
 {
+    if (bsp_info()->caps & BSP_CAP_NO_WIFI) return false;     /* no C6 on the board */
 #ifdef OTA_BEGIN
     return true;
 #else

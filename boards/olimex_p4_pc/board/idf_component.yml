@@ -1,0 +1,14 @@
+dependencies:
+  idf: ">=5.5"
+  espressif/esp_codec_dev: "1.5.11"
+  # No Wi-Fi companion on this board, but lx_net and lx_loader link against esp_hosted / esp_wifi_remote:
+  # the Guition 7"'s versions, so the build is one that is known to work. esp_hosted is never started here.
+  espressif/esp_wifi_remote: "1.6.5"
+  espressif/esp_hosted:
+    version: "3.1.0"
+    override_path: "../../../third_party/espressif__esp_hosted"
+  # Pulled in by the packages above, pinned too so every build is the same
+  espressif/eppp_link: "1.1.6"
+  espressif/esp_serial_slave_link: "1.1.2"
+  espressif/cmake_utilities: "0.5.3"
+  espressif/wifi_remote_over_eppp: "0.3.3"

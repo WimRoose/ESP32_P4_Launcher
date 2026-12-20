@@ -644,7 +644,8 @@ static void on_all(lv_event_t *ev)
     }
     if (!n && s_doing < 0)
         snprintf(s_status_text, sizeof(s_status_text), s_cat_ok ? "All installed apps are up to date." :
-                 "The app list is not loaded: connect to Wi-Fi in Settings.");
+                 lx_net_has_wifi() ? "The app list is not loaded: connect to Wi-Fi in Settings." :
+                 "The app list is not loaded: plug in an Ethernet cable.");
     list_show();
 }
 
@@ -765,7 +766,8 @@ static void list_show(void)
     else if (!s_cat_ok && s_tab != CAT_INSTALLED)
         note(s_list, s_fetching ? "Reading the app list..." :
              lx_net_state() == LX_NET_CONNECTED ? "The app list could not be read. Open the Store again to retry." :
-             "Connect to Wi-Fi (Settings, Wi-Fi) to see the apps online. Installed shows the apps on the card.");
+             lx_net_has_wifi() ? "Connect to Wi-Fi (Settings, Wi-Fi) to see the apps online. Installed shows the apps on the card." :
+             "Plug in an Ethernet cable to see the apps online. Installed shows the apps on the card.");
     else if (!s_nrows && (s_tab == CAT_PROD || s_tab == CAT_EDU))
         note(s_list, "No apps here yet.\n\nMade one? Share it: see \"Sharing your app\" in the launcher's README on GitHub.");
     else if (!s_nrows && s_tab == CAT_DATA)

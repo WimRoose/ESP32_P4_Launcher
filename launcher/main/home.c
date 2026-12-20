@@ -1183,32 +1183,39 @@ static void folder_name_done(const char *name);
 static EXT_RAM_BSS_ATTR lx_net_ap_t s_wifi_aps[LX_NET_MAX_APS];
 static int s_wifi_sel;
 
+/* A board without Wi-Fi (BSP_CAP_NO_WIFI, lx_net_has_wifi) is on its Ethernet port only: the same screen
+ * ("Network and time") keeps the time zone, the file manager and DevLink, without scan, networks or ESP-NOW */
+static bool wifi_off(void) { return lx_net_espnow_only() || !lx_net_has_wifi(); }
+static const char *net_first(void) { return lx_net_has_wifi() ? "Connect to Wi-Fi first" : "Plug in an Ethernet cable first"; }
+
 static void wifi_focus(void)
 {
     /* Keep the focus on a button across a scan; list rows are rebuilt by it */
     lv_obj_t *keep = s_focused;
     bool fixed = keep == s_wifi_back || keep == s_wifi_scan || keep == s_wifi_forget || keep == s_web_btn ||
                  keep == s_wifi_tz || keep == s_wifi_mode || (keep && keep == s_dl_btn);
-    if (lx_net_espnow_only() && (keep == s_wifi_scan || keep == s_wifi_forget)) fixed = false;
+    if (wifi_off() && (keep == s_wifi_scan || keep == s_wifi_forget)) fixed = false;
+    if (!lx_net_has_wifi() && keep == s_wifi_mode) fixed = false;
     if (fixed) lv_obj_remove_state(keep, LV_STATE_FOCUSED);
     focus_clear_list();
     focus_add(s_wifi_back);
-    focus_add(s_wifi_mode);
-    if (!lx_net_espnow_only()) { focus_add(s_wifi_scan); focus_add(s_wifi_forget); }
+    if (lx_net_has_wifi()) focus_add(s_wifi_mode);
+    if (!wifi_off()) { focus_add(s_wifi_scan); focus_add(s_wifi_forget); }
     if (s_dl_btn) focus_add(s_dl_btn);
     focus_add(s_web_btn);
     focus_add(s_wifi_tz);
-    if (!lx_net_espnow_only()) {
+    if (!wifi_off()) {
         for (uint32_t i = 0; i < lv_obj_get_child_count(s_wifi_list); i++)
             focus_add(lv_obj_get_child(s_wifi_list, i));
     }
     s_focused = NULL;
-    focus_set(fixed && lv_screen_active() == s_wifi_scr ? keep : lx_net_espnow_only() ? s_wifi_mode : s_wifi_scan);
+    focus_set(fixed && lv_screen_active() == s_wifi_scr ? keep : !lx_net_has_wifi() ? s_web_btn :
+              lx_net_espnow_only() ? s_wifi_mode : s_wifi_scan);
 }
 
 static void on_wifi_scan(lv_event_t *ev)
 {
-    if (lx_net_espnow_only()) return;
+    if (wifi_off()) return;
     s_wifi_scanning = true;
     lv_obj_clean(s_wifi_list);
     lx_net_scan();
@@ -1242,7 +1249,12 @@ static void on_wifi_open(lv_event_t *ev)
     lv_screen_load(s_wifi_scr);
     wifi_mode_refresh();
     web_refresh();
-    if (!lx_net_espnow_only()) { wifi_focus(); on_wifi_scan(NULL); }
+    if (!lx_net_has_wifi()) {
+        lv_obj_clean(s_wifi_list);
+        lv_list_add_text(s_wifi_list, "This board has no Wi-Fi: it uses its Ethernet port. With a cable plugged in, "
+                                      "the Store, updates, the clock, the file manager and DevLink work over it.");
+        wifi_focus();
+    } else if (!lx_net_espnow_only()) { wifi_focus(); on_wifi_scan(NULL); }
     else {
         lv_obj_clean(s_wifi_list);
         lv_list_add_text(s_wifi_list, "ESP-NOW only: app controls the radio channel.");
@@ -1286,7 +1298,7 @@ static void on_web_toggle(lv_event_t *ev)
     if (!start) lx_web_stop();
     else if (lx_net_ip()[0]) lx_web_start();        /* connected; the state may say scanning */
     web_refresh();
-    if (start && !lx_web_running()) lv_label_set_text(s_web_info, "Connect to Wi-Fi first");
+    if (start && !lx_web_running()) lv_label_set_text(s_web_info, net_first());
 }
 
 static void on_wifi_tz(lv_event_t *ev)
@@ -1375,7 +1387,7 @@ static void build_wifi_screens(void)
     lv_obj_set_style_bg_grad_color(s_wifi_scr, C_BG_BOTTOM, 0);
     lv_obj_set_style_bg_grad_dir(s_wifi_scr, LV_GRAD_DIR_VER, 0);
     s_wifi_back = wifi_button(s_wifi_scr, 16, 14, 56, LV_SYMBOL_LEFT, on_wifi_back);
-    lv_obj_t *t = label(s_wifi_scr, &lv_font_montserrat_28, C_TEXT, "Wi-Fi and time");
+    lv_obj_t *t = label(s_wifi_scr, &lv_font_montserrat_28, C_TEXT, lx_net_has_wifi() ? "Wi-Fi and time" : "Network and time");
     lv_obj_set_pos(t, 92, 20);
     s_wifi_status = label(s_wifi_scr, &lv_font_montserrat_16, C_DIM, "");
     lv_obj_set_pos(s_wifi_status, 24, 72);
@@ -1405,6 +1417,12 @@ static void build_wifi_screens(void)
     s_wifi_mode_note = label(s_wifi_scr, &lv_font_montserrat_16, C_DIM, "");
     lv_obj_set_pos(s_wifi_mode_note, 304, 168);
     wifi_mode_refresh();
+    if (!lx_net_has_wifi()) {           /* Ethernet only: no scan, networks or ESP-NOW */
+        lv_obj_add_flag(s_wifi_scan, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_wifi_forget, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_wifi_mode, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_wifi_mode_note, LV_OBJ_FLAG_HIDDEN);
+    }
     s_wifi_list = lv_list_create(s_wifi_scr);
     lv_obj_set_pos(s_wifi_list, 24, 208);
     lv_obj_set_size(s_wifi_list, 752 + s_dx, 234 + s_dy);
@@ -1525,7 +1543,8 @@ static void clk_note_default(void)
 {
     lv_label_set_text(s_clk_note, !lx_net_tz_get() ? "Choose your time zone first, then set the local time." :
                                   (bsp_info()->caps & BSP_CAP_RTC) ? "" :
-                                  "No clock chip on this board: Wi-Fi sets the time at every start.");
+                                  lx_net_has_wifi() ? "No clock chip on this board: Wi-Fi sets the time at every start." :
+                                  "No clock chip on this board: the network sets the time at every start.");
 }
 
 static void on_clk_open(lv_event_t *ev)
@@ -1570,7 +1589,8 @@ static void clk_after_sync(lv_timer_t *t)
 static void on_clk_sync(lv_event_t *ev)
 {
     if (lx_net_state() != LX_NET_CONNECTED) {
-        lv_label_set_text(s_clk_note, "Connect to Wi-Fi first (Settings, Wi-Fi).");
+        lv_label_set_text(s_clk_note, lx_net_has_wifi() ? "Connect to Wi-Fi first (Settings, Wi-Fi)." :
+                                      "Plug in an Ethernet cable first.");
         return;
     }
     lx_net_time_sync();
@@ -1659,6 +1679,13 @@ static void wifi_tick(void)
     if (lv_screen_active() != s_wifi_scr || now - last < 300000) return;
     last = now;
     char buf[96];
+    if (!lx_net_has_wifi()) {
+        if (lx_net_state() == LX_NET_CONNECTED) snprintf(buf, sizeof(buf), LV_SYMBOL_OK " Ethernet, address %s", lx_net_ip());
+        else snprintf(buf, sizeof(buf), LV_SYMBOL_WARNING " No Ethernet link: plug in a cable.");
+        lv_label_set_text(s_wifi_status, buf);
+        lv_label_set_text(s_wifi_chip, "");
+        return;
+    }
     switch (lx_net_state()) {
     case LX_NET_CONNECTED:
         snprintf(buf, sizeof(buf), LV_SYMBOL_WIFI " Connected to %s, %s", lx_net_ssid(), lx_net_ip());
@@ -1982,7 +2009,7 @@ static void build_settings(void)
     lv_obj_set_style_outline_width(s_wifi_btn, 3, LV_STATE_FOCUSED);
     lv_obj_set_style_outline_color(s_wifi_btn, C_ACCENT, LV_STATE_FOCUSED);
     lv_obj_set_style_outline_pad(s_wifi_btn, 3, LV_STATE_FOCUSED);
-    lv_obj_center(label(s_wifi_btn, &lv_font_montserrat_20, C_TEXT, LV_SYMBOL_WIFI " Wi-Fi"));
+    lv_obj_center(label(s_wifi_btn, &lv_font_montserrat_20, C_TEXT, lx_net_has_wifi() ? LV_SYMBOL_WIFI " Wi-Fi" : "Network"));
     lv_obj_add_event_cb(s_wifi_btn, on_wifi_open, LV_EVENT_CLICKED, NULL);
     build_wifi_screens();
     if (lx_bt_supported()) {
@@ -3232,7 +3259,9 @@ static void on_upd_check(lv_event_t *ev)
 {
     if (c6_offer()) return;
     if (lx_net_state() != LX_NET_CONNECTED) {
-        upd_message("Launcher update", "Connect to Wi-Fi first.");
+        char t[48];
+        snprintf(t, sizeof(t), "%s.", net_first());
+        upd_message("Launcher update", t);
         return;
     }
     s_upd_online = true;

@@ -35,6 +35,9 @@ extern "C" {
                                          launcher shows the battery only when Settings says one is fitted */
 #define BSP_CAP_C6_NO_BT  (1u << 14)  /* don't use the C6 for Bluetooth (its firmware has none, or it was never tested
                                          with it): Bluetooth only on a USB dongle */
+#define BSP_CAP_NO_WIFI   (1u << 15)  /* no Wi-Fi companion at all (Olimex ESP32-P4-PC): esp_hosted is never started,
+                                         the network is wired Ethernet only (bsp_ethernet_*); Wi-Fi, ESP-NOW and the
+                                         C6 firmware are hidden, and Bluetooth needs a USB dongle (set C6_NO_BT too) */
 
 typedef struct {
     const char *id;            /* "guition_p4_43"                       */
